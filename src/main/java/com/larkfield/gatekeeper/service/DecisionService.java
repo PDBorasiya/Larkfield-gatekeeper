@@ -8,6 +8,8 @@ import com.larkfield.gatekeeper.repository.ConsentEventRepository;
 import com.larkfield.gatekeeper.repository.ControlEventRepository;
 import com.larkfield.gatekeeper.repository.DecisionRepository;
 import com.larkfield.gatekeeper.repository.MemberRepository;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +38,21 @@ public class DecisionService {
     private static final String ENGAGEMENT_PAUSE_NOTE = "engagement";
     private static final String AI_PAUSE_NOTE = "AI assistant";
     private static final String GLP1_PAUSE_NOTE = "GLP-1";
+    private static final String DEFER = "DEFER";
+    private static final String DAILY_CAP = "daily_cap";
+    private static final String WEEKLY_CAP = "weekly_cap";
+    private static final String CAMPAIGNS = "campaigns";
+    private static final String COACH = "coach";
+    private static final String CLINICAL = "clinical";
+    private static final String TRANSACTIONAL = "transactional";
+    private static final Duration DAILY_WINDOW = Duration.ofHours(24);
+    private static final Duration WEEKLY_WINDOW = Duration.ofDays(7);
+    private static final int CAMPAIGN_DAILY_CAP = 1;
+    private static final int CAMPAIGN_WEEKLY_CAP = 3;
+    private static final int AI_DAILY_CAP = 1;
+    private static final int AI_WEEKLY_CAP = 3;
+    private static final int COACH_DAILY_CAP = 2;
+    private static final int COACH_WEEKLY_CAP = 5;
 
     private final DecisionRepository decisionRepository;
     private final MemberRepository memberRepository;
@@ -88,9 +105,56 @@ public class DecisionService {
             request.setOutcome(DENY);
             request.setReason(PAUSED);
         } else {
+            applyFrequencyCaps(request, contactAt);
+        }
+    }
+
+    // Clinical and transactional skip caps. Weekly DENY is checked before daily DEFER.
+    private void applyFrequencyCaps(DecisionEntity request, String contactAt) {
+        if (!isCapped(request)) {
+            request.setOutcome(ALLOW);
+            request.setReason(ALLOWED_REASON);
+            return;
+        }
+        if (countAllows(request, contactAt, WEEKLY_WINDOW) >= weeklyCap(request.getSourceSystem())) {
+            request.setOutcome(DENY);
+            request.setReason(WEEKLY_CAP);
+        } else if (countAllows(request, contactAt, DAILY_WINDOW) >= dailyCap(request.getSourceSystem())) {
+            request.setOutcome(DEFER);
+            request.setReason(DAILY_CAP);
+        } else {
             request.setOutcome(ALLOW);
             request.setReason(ALLOWED_REASON);
         }
+    }
+
+    private static boolean isCapped(DecisionEntity request) {
+        if (CLINICAL.equals(request.getCategory()) || TRANSACTIONAL.equals(request.getCategory())) {
+            return false;
+        }
+        String source = request.getSourceSystem();
+        return CAMPAIGNS.equals(source) || AI_ASSISTANT.equals(source) || COACH.equals(source);
+    }
+
+    private long countAllows(DecisionEntity request, String contactAt, Duration window) {
+        String windowStart = Instant.parse(contactAt).minus(window).toString();
+        return decisionRepository
+                .countByMemberIdAndSourceSystemAndOutcomeAndDecidedAtGreaterThanAndDecidedAtLessThanEqual(
+                        request.getMemberId(), request.getSourceSystem(), ALLOW, windowStart, contactAt);
+    }
+
+    private static int dailyCap(String source) {
+        if (COACH.equals(source)) {
+            return COACH_DAILY_CAP;
+        }
+        return AI_ASSISTANT.equals(source) ? AI_DAILY_CAP : CAMPAIGN_DAILY_CAP;
+    }
+
+    private static int weeklyCap(String source) {
+        if (COACH.equals(source)) {
+            return COACH_WEEKLY_CAP;
+        }
+        return AI_ASSISTANT.equals(source) ? AI_WEEKLY_CAP : CAMPAIGN_WEEKLY_CAP;
     }
 
     // members.csv is an end snapshot; a later termination/deletion does not block earlier sends.

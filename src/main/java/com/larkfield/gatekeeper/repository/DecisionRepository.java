@@ -4,4 +4,8 @@ import com.larkfield.gatekeeper.entity.DecisionEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DecisionRepository extends JpaRepository<DecisionEntity, String> {
+
+    // Counts ALLOW sends for this member and source inside a rolling window.
+    long countByMemberIdAndSourceSystemAndOutcomeAndDecidedAtGreaterThanAndDecidedAtLessThanEqual(
+            String memberId, String sourceSystem, String outcome, String windowStart, String contactAt);
 }
