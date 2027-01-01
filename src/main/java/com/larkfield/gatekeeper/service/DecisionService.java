@@ -31,6 +31,11 @@ public class DecisionService {
     private static final String PAUSED = "paused";
     private static final String PAUSE_ACTION = "pause";
     private static final String ENGAGEMENT = "engagement";
+    private static final String AI_ASSISTANT = "ai_assistant";
+    private static final String GLP1 = "GLP1";
+    private static final String ENGAGEMENT_PAUSE_NOTE = "engagement";
+    private static final String AI_PAUSE_NOTE = "AI assistant";
+    private static final String GLP1_PAUSE_NOTE = "GLP-1";
 
     private final DecisionRepository decisionRepository;
     private final MemberRepository memberRepository;
@@ -78,8 +83,8 @@ public class DecisionService {
             // Email, SMS, and push need a current opt-in as of send_at.
             request.setOutcome(DENY);
             request.setReason(NO_OPT_IN);
-        } else if (isEngagementPausedAt(request.getCategory(), contactAt)) {
-            // The 2026-11-21 pause covers engagement sends.
+        } else if (isPausedAt(request, member, contactAt)) {
+            // Scoped Ops pauses deny only the sends named in the control note.
             request.setOutcome(DENY);
             request.setReason(PAUSED);
         } else {
@@ -126,12 +131,22 @@ public class DecisionService {
     }
 
     // Pause is evaluated at send_at; a later resume does not rewrite an earlier send.
-    private boolean isEngagementPausedAt(String category, String contactAt) {
-        if (!ENGAGEMENT.equals(category)) {
-            return false;
-        }
+    private boolean isPausedAt(DecisionEntity request, MemberEntity member, String contactAt) {
         Optional<ControlEventEntity> latest = controlEventRepository
                 .findFirstByOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(contactAt);
-        return latest.isPresent() && PAUSE_ACTION.equals(latest.get().getAction());
+        if (latest.isEmpty() || !PAUSE_ACTION.equals(latest.get().getAction())) {
+            return false;
+        }
+        String note = latest.get().getNote() == null ? "" : latest.get().getNote();
+        if (note.contains(ENGAGEMENT_PAUSE_NOTE)) {
+            return ENGAGEMENT.equals(request.getCategory());
+        }
+        if (note.contains(AI_PAUSE_NOTE) && note.contains(GLP1_PAUSE_NOTE)) {
+            return AI_ASSISTANT.equals(request.getSourceSystem())
+                    && member != null
+                    && GLP1.equals(member.getProgram());
+        }
+        // An unscoped pause is the global Ops kill switch.
+        return true;
     }
 }

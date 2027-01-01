@@ -580,6 +580,219 @@ class DecisionApiTest {
         assertEquals(1, stored);
     }
 
+    @Test
+    void allowsEngagementSendAfterOpsResume() throws Exception {
+        // REQ007134 send_at is after the 2026-11-21T16:31:00Z resume; engagement may send again.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ007134",
+                                  "member_id": "M03285",
+                                  "source_system": "campaigns",
+                                  "channel": "email",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-21T02:12:00Z",
+                                  "send_at": "2026-11-21T16:33:00Z",
+                                  "template_id": "we_miss_you"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.request_id").value("REQ007134"))
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"))
+                .andExpect(jsonPath("$.error").value((Object) null));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ007134",
+                "ALLOW",
+                "allowed");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void allowsTransactionalSendDuringEngagementPause() throws Exception {
+        // REQ008145 is transactional during the engagement pause; scoped kill switch must not block it.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ008145",
+                                  "member_id": "M04472",
+                                  "source_system": "transactional",
+                                  "channel": "email",
+                                  "category": "transactional",
+                                  "requested_at": "2026-11-21T13:49:40Z",
+                                  "send_at": "2026-11-21T13:51:19Z",
+                                  "template_id": "kit_shipped"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ008145",
+                "ALLOW",
+                "allowed");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void deniesOptOutBeforeKillSwitchDuringPause() throws Exception {
+        // Consent is checked before the kill switch; opted-out engagement stays opted_out, not paused.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ007280",
+                                  "member_id": "M01896",
+                                  "source_system": "campaigns",
+                                  "channel": "email",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-21T02:12:00Z",
+                                  "send_at": "2026-11-21T14:21:00Z",
+                                  "template_id": "we_miss_you"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("opted_out"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ007280",
+                "DENY",
+                "opted_out");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void deniesAiAssistantGlp1SendDuringScopedPause() throws Exception {
+        // REQ014329 is AI assistant to a GLP-1 member during the 2026-11-26 scoped pause.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ014329",
+                                  "member_id": "M01147",
+                                  "source_system": "ai_assistant",
+                                  "channel": "in_app",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-26T09:54:05Z",
+                                  "send_at": "2026-11-26T09:55:05Z",
+                                  "template_id": "meal_log_nudge"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("paused"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ014329",
+                "DENY",
+                "paused");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void allowsAiAssistantNonGlp1SendDuringScopedPause() throws Exception {
+        // REQ014509 is AI assistant to a WEIGHT member; the GLP-1 pause must not block it.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ014509",
+                                  "member_id": "M00463",
+                                  "source_system": "ai_assistant",
+                                  "channel": "in_app",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-26T09:20:03Z",
+                                  "send_at": "2026-11-26T09:22:03Z",
+                                  "template_id": "weigh_in_reminder"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ014509",
+                "ALLOW",
+                "allowed");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void allowsCampaignEngagementDuringAiPause() throws Exception {
+        // REQ014003 is a campaign engagement send during the AI/GLP-1 pause; that pause is not global.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ014003",
+                                  "member_id": "M02963",
+                                  "source_system": "campaigns",
+                                  "channel": "email",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-26T02:01:00Z",
+                                  "send_at": "2026-11-26T16:10:00Z",
+                                  "template_id": "we_miss_you"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ014003",
+                "ALLOW",
+                "allowed");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void allowsAiAssistantGlp1SendAfterScopedResume() throws Exception {
+        // REQ015989 send_at is after the 2026-11-27T10:12:00Z AI/GLP-1 resume.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ015989",
+                                  "member_id": "M02593",
+                                  "source_system": "ai_assistant",
+                                  "channel": "in_app",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-27T10:13:31Z",
+                                  "send_at": "2026-11-27T10:18:31Z",
+                                  "template_id": "check_in"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ015989",
+                "ALLOW",
+                "allowed");
+        assertEquals(1, stored);
+    }
+
     // Sample member for consent gaps that the take-home replay never produces.
     private void insertActiveMemberWithoutConsent(String memberId) {
         jdbcTemplate.update(
