@@ -21,6 +21,9 @@ public class DecisionService {
     private static final String DELETED = "deleted";
     private static final String OPTED_OUT = "opted_out";
     private static final String OPT_OUT_EVENT = "opt_out";
+    private static final String OPT_IN_EVENT = "opt_in";
+    private static final String NO_OPT_IN = "no_opt_in";
+    private static final String EMAIL = "email";
 
     private final DecisionRepository decisionRepository;
     private final MemberRepository memberRepository;
@@ -48,6 +51,10 @@ public class DecisionService {
             // Channel opt-out is never contacted on that channel.
             request.setOutcome(DENY);
             request.setReason(OPTED_OUT);
+        } else if (missingEmailOptInAt(request.getMemberId(), request.getChannel(), contactAt)) {
+            // Email needs a current opt-in as of send_at.
+            request.setOutcome(DENY);
+            request.setReason(NO_OPT_IN);
         } else {
             request.setOutcome(ALLOW);
             request.setReason(ALLOWED_REASON);
@@ -72,9 +79,21 @@ public class DecisionService {
 
     // Consent is evaluated at send_at; a later opt-in does not rewrite an earlier send.
     private boolean isOptedOutAt(String memberId, String channel, String contactAt) {
-        Optional<ConsentEventEntity> latest = consentEventRepository
+        Optional<ConsentEventEntity> latest = latestConsentAt(memberId, channel, contactAt);
+        return latest.isPresent() && OPT_OUT_EVENT.equals(latest.get().getEvent());
+    }
+
+    private boolean missingEmailOptInAt(String memberId, String channel, String contactAt) {
+        if (!EMAIL.equals(channel)) {
+            return false;
+        }
+        Optional<ConsentEventEntity> latest = latestConsentAt(memberId, channel, contactAt);
+        return latest.isEmpty() || !OPT_IN_EVENT.equals(latest.get().getEvent());
+    }
+
+    private Optional<ConsentEventEntity> latestConsentAt(String memberId, String channel, String contactAt) {
+        return consentEventRepository
                 .findFirstByMemberIdAndChannelAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
                         memberId, channel, contactAt);
-        return latest.isPresent() && OPT_OUT_EVENT.equals(latest.get().getEvent());
     }
 }
