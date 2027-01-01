@@ -136,4 +136,37 @@ class DecisionApiTest {
                 "deleted");
         assertEquals(1, stored);
     }
+
+    @Test
+    void deniesRequestBeforeMemberEnrolled() throws Exception {
+        // M01548 enrolled at 2026-11-16T14:07:43Z; send_at is earlier that day.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ001238",
+                                  "member_id": "M01548",
+                                  "source_system": "transactional",
+                                  "channel": "email",
+                                  "category": "transactional",
+                                  "requested_at": "2026-11-16T00:07:56Z",
+                                  "send_at": "2026-11-16T00:08:39Z",
+                                  "template_id": "kit_shipped"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.request_id").value("REQ001238"))
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("not_enrolled"))
+                .andExpect(jsonPath("$.error").value((Object) null));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ001238",
+                "DENY",
+                "not_enrolled");
+        assertEquals(1, stored);
+    }
 }
