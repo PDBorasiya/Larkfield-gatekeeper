@@ -509,6 +509,44 @@ class DecisionApiTest {
         assertEquals(1, stored);
     }
 
+    @Test
+    void returnsOriginalDecisionForDuplicateRequestId() throws Exception {
+        // REQ001294 appears twice in the replay stream; the second POST must not create another row.
+        String body = """
+                {
+                  "request_id": "REQ001294",
+                  "member_id": "M04744",
+                  "source_system": "transactional",
+                  "channel": "email",
+                  "category": "transactional",
+                  "requested_at": "2026-11-16T01:17:20Z",
+                  "send_at": "2026-11-16T01:17:54Z",
+                  "template_id": "appointment_confirmed"
+                }
+                """;
+        mockMvc.perform(post("/v1/decisions").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"));
+        // A later consent change must not rewrite the stored decision for the same request_id.
+        jdbcTemplate.update(
+                """
+                insert into consent_events (member_id, channel, event, occurred_at, source)
+                values ('M04744', 'email', 'opt_out', '2026-11-16T01:17:30Z', 'email_unsubscribe_link')
+                """);
+        mockMvc.perform(post("/v1/decisions").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request_id").value("REQ001294"))
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ?",
+                Integer.class,
+                "REQ001294");
+        assertEquals(1, stored);
+    }
+
     // Sample member for consent gaps that the take-home replay never produces.
     private void insertActiveMemberWithoutConsent(String memberId) {
         jdbcTemplate.update(
