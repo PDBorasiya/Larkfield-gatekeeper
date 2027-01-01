@@ -52,4 +52,7 @@ public class DecisionEntity {
 
     @Column(name = "decided_at", nullable = false)
     private String decidedAt;
+
+    @Column(name = "retry_after")
+    private String retryAfter;
 }

@@ -1,4 +1,4 @@
--- Decision log: request snapshot plus outcome and reason.
+-- Decision log: request snapshot plus outcome, reason, and optional retry_after.
 create table if not exists decisions (
     request_id text primary key,
     member_id text not null,
@@ -11,7 +11,8 @@ create table if not exists decisions (
     override_requested_by text,
     outcome text not null,
     reason text not null,
-    decided_at text not null
+    decided_at text not null,
+    retry_after text
 );
 
 -- Member snapshot used for status and enrollment checks.

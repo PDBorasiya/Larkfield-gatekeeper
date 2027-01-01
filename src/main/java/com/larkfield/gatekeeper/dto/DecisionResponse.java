@@ -4,5 +4,6 @@ public record DecisionResponse(
         String requestId,
         String outcome,
         String reason,
-        String decidedAt) {
+        String decidedAt,
+        String retryAfter) {
 }

@@ -28,6 +28,7 @@ public class DecisionMapper {
                 entity.getRequestId(),
                 entity.getOutcome(),
                 entity.getReason(),
-                entity.getDecidedAt());
+                entity.getDecidedAt(),
+                entity.getRetryAfter());
     }
 }

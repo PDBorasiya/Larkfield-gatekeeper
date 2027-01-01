@@ -10,6 +10,10 @@ import com.larkfield.gatekeeper.repository.DecisionRepository;
 import com.larkfield.gatekeeper.repository.MemberRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 
@@ -53,6 +57,9 @@ public class DecisionService {
     private static final int AI_WEEKLY_CAP = 3;
     private static final int COACH_DAILY_CAP = 2;
     private static final int COACH_WEEKLY_CAP = 5;
+    private static final ZoneId DEFAULT_ZONE = ZoneId.of("America/New_York");
+    private static final LocalTime WINDOW_START = LocalTime.of(9, 0);
+    private static final LocalTime WINDOW_END = LocalTime.of(20, 0);
 
     private final DecisionRepository decisionRepository;
     private final MemberRepository memberRepository;
@@ -78,12 +85,12 @@ public class DecisionService {
         }
         String contactAt = request.getSendAt();
         applyContactRules(request, contactAt);
-        // Contact time is send_at until retries exist.
+        // Contact time is the requested send_at; callers retry using retry_after.
         request.setDecidedAt(contactAt);
         return decisionRepository.save(request);
     }
 
-    // Policy order: enrollment/status, consent, then kill switch.
+    // Policy order: enrollment/status, consent, kill switch, then frequency caps.
     private void applyContactRules(DecisionEntity request, String contactAt) {
         MemberEntity member = memberRepository.findById(request.getMemberId()).orElse(null);
         if (member != null && contactAt.compareTo(member.getEnrolledAt()) < 0) {
@@ -105,12 +112,12 @@ public class DecisionService {
             request.setOutcome(DENY);
             request.setReason(PAUSED);
         } else {
-            applyFrequencyCaps(request, contactAt);
+            applyFrequencyCaps(request, member, contactAt);
         }
     }
 
     // Clinical and transactional skip caps. Weekly DENY is checked before daily DEFER.
-    private void applyFrequencyCaps(DecisionEntity request, String contactAt) {
+    private void applyFrequencyCaps(DecisionEntity request, MemberEntity member, String contactAt) {
         if (!isCapped(request)) {
             request.setOutcome(ALLOW);
             request.setReason(ALLOWED_REASON);
@@ -122,10 +129,45 @@ public class DecisionService {
         } else if (countAllows(request, contactAt, DAILY_WINDOW) >= dailyCap(request.getSourceSystem())) {
             request.setOutcome(DEFER);
             request.setReason(DAILY_CAP);
+            request.setRetryAfter(retryAfter(request, member, contactAt));
         } else {
             request.setOutcome(ALLOW);
             request.setReason(ALLOWED_REASON);
         }
+    }
+
+    // Retry after the daily cap can clear, then jitter into local 09:00-20:00.
+    private String retryAfter(DecisionEntity request, MemberEntity member, String contactAt) {
+        List<DecisionEntity> allows = dailyAllows(request, contactAt);
+        int clearingIndex = allows.size() - dailyCap(request.getSourceSystem());
+        Instant releaseAt = Instant.parse(allows.get(clearingIndex).getDecidedAt()).plus(DAILY_WINDOW);
+        return jitterIntoLocalWindow(releaseAt, zoneOf(member), request.getRequestId());
+    }
+
+    private List<DecisionEntity> dailyAllows(DecisionEntity request, String contactAt) {
+        String windowStart = Instant.parse(contactAt).minus(DAILY_WINDOW).toString();
+        return decisionRepository
+                .findByMemberIdAndSourceSystemAndOutcomeAndDecidedAtGreaterThanAndDecidedAtLessThanEqualOrderByDecidedAtAsc(
+                        request.getMemberId(), request.getSourceSystem(), ALLOW, windowStart, contactAt);
+    }
+
+    private static ZoneId zoneOf(MemberEntity member) {
+        if (member == null || member.getTimezone() == null || member.getTimezone().isBlank()) {
+            return DEFAULT_ZONE;
+        }
+        return ZoneId.of(member.getTimezone());
+    }
+
+    private static String jitterIntoLocalWindow(Instant releaseAt, ZoneId zone, String requestId) {
+        ZonedDateTime local = releaseAt.atZone(zone);
+        if (local.toLocalTime().isBefore(WINDOW_START)) {
+            local = local.with(WINDOW_START);
+        } else if (!local.toLocalTime().isBefore(WINDOW_END)) {
+            local = local.plusDays(1).with(WINDOW_START);
+        }
+        long windowSeconds = Duration.between(local, local.with(WINDOW_END)).getSeconds();
+        long jitterSeconds = Math.floorMod(requestId.hashCode(), windowSeconds);
+        return local.plusSeconds(jitterSeconds).toInstant().toString();
     }
 
     private static boolean isCapped(DecisionEntity request) {
