@@ -49,6 +49,9 @@ public class DecisionService {
     private static final String COACH = "coach";
     private static final String CLINICAL = "clinical";
     private static final String TRANSACTIONAL = "transactional";
+    private static final String MARKETING = "marketing";
+    private static final String MARKETING_GUARANTEE = "marketing_guarantee";
+    private static final String EXPIRED = "expired";
     private static final Duration DAILY_WINDOW = Duration.ofHours(24);
     private static final Duration WEEKLY_WINDOW = Duration.ofDays(7);
     private static final int CAMPAIGN_DAILY_CAP = 1;
@@ -90,7 +93,7 @@ public class DecisionService {
         return decisionRepository.save(request);
     }
 
-    // Policy order: enrollment/status, consent, kill switch, then frequency caps.
+    // Policy order: enrollment/status, consent, kill switch, then expiry and frequency.
     private void applyContactRules(DecisionEntity request, String contactAt) {
         MemberEntity member = memberRepository.findById(request.getMemberId()).orElse(null);
         if (member != null && contactAt.compareTo(member.getEnrolledAt()) < 0) {
@@ -111,9 +114,42 @@ public class DecisionService {
             // Scoped Ops pauses deny only the sends named in the control note.
             request.setOutcome(DENY);
             request.setReason(PAUSED);
+        } else if (isExpiredAi(request, contactAt)) {
+            // AI that is still unsent 7d after requested_at is dropped.
+            request.setOutcome(DENY);
+            request.setReason(EXPIRED);
         } else {
             applyFrequencyCaps(request, member, contactAt);
+            applyMarketingGuarantee(request, contactAt);
         }
+    }
+
+    private static boolean isExpiredAi(DecisionEntity request, String contactAt) {
+        if (!AI_ASSISTANT.equals(request.getSourceSystem())) {
+            return false;
+        }
+        Instant expiresAt = Instant.parse(request.getRequestedAt()).plus(WEEKLY_WINDOW);
+        return !Instant.parse(contactAt).isBefore(expiresAt);
+    }
+
+    // One marketing ALLOW per rolling 7d can bypass a campaign daily DEFER or weekly DENY.
+    private void applyMarketingGuarantee(DecisionEntity request, String contactAt) {
+        if (!MARKETING.equals(request.getCategory()) || ALLOW.equals(request.getOutcome())) {
+            return;
+        }
+        if (countMarketingAllows(request, contactAt) > 0) {
+            return;
+        }
+        request.setOutcome(ALLOW);
+        request.setReason(MARKETING_GUARANTEE);
+        request.setRetryAfter(null);
+    }
+
+    private long countMarketingAllows(DecisionEntity request, String contactAt) {
+        String windowStart = Instant.parse(contactAt).minus(WEEKLY_WINDOW).toString();
+        return decisionRepository
+                .countByMemberIdAndCategoryAndOutcomeAndDecidedAtGreaterThanAndDecidedAtLessThanEqual(
+                        request.getMemberId(), MARKETING, ALLOW, windowStart, contactAt);
     }
 
     // Clinical and transactional skip caps. Weekly DENY is checked before daily DEFER.

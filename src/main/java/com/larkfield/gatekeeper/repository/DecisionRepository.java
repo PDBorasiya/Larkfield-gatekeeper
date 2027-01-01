@@ -14,4 +14,8 @@ public interface DecisionRepository extends JpaRepository<DecisionEntity, String
     List<DecisionEntity>
             findByMemberIdAndSourceSystemAndOutcomeAndDecidedAtGreaterThanAndDecidedAtLessThanEqualOrderByDecidedAtAsc(
                     String memberId, String sourceSystem, String outcome, String windowStart, String contactAt);
+
+    // Counts ALLOW sends in a category so the marketing guarantee can see prior marketing.
+    long countByMemberIdAndCategoryAndOutcomeAndDecidedAtGreaterThanAndDecidedAtLessThanEqual(
+            String memberId, String category, String outcome, String windowStart, String contactAt);
 }
