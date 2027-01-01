@@ -24,6 +24,8 @@ public class DecisionService {
     private static final String OPT_IN_EVENT = "opt_in";
     private static final String NO_OPT_IN = "no_opt_in";
     private static final String EMAIL = "email";
+    private static final String SMS = "sms";
+    private static final String PUSH = "push";
 
     private final DecisionRepository decisionRepository;
     private final MemberRepository memberRepository;
@@ -51,8 +53,8 @@ public class DecisionService {
             // Channel opt-out is never contacted on that channel.
             request.setOutcome(DENY);
             request.setReason(OPTED_OUT);
-        } else if (missingEmailOptInAt(request.getMemberId(), request.getChannel(), contactAt)) {
-            // Email needs a current opt-in as of send_at.
+        } else if (missingRequiredOptInAt(request.getMemberId(), request.getChannel(), contactAt)) {
+            // Email, SMS, and push need a current opt-in as of send_at.
             request.setOutcome(DENY);
             request.setReason(NO_OPT_IN);
         } else {
@@ -83,12 +85,16 @@ public class DecisionService {
         return latest.isPresent() && OPT_OUT_EVENT.equals(latest.get().getEvent());
     }
 
-    private boolean missingEmailOptInAt(String memberId, String channel, String contactAt) {
-        if (!EMAIL.equals(channel)) {
+    private boolean missingRequiredOptInAt(String memberId, String channel, String contactAt) {
+        if (!requiresCurrentOptIn(channel)) {
             return false;
         }
         Optional<ConsentEventEntity> latest = latestConsentAt(memberId, channel, contactAt);
         return latest.isEmpty() || !OPT_IN_EVENT.equals(latest.get().getEvent());
+    }
+
+    private static boolean requiresCurrentOptIn(String channel) {
+        return EMAIL.equals(channel) || SMS.equals(channel) || PUSH.equals(channel);
     }
 
     private Optional<ConsentEventEntity> latestConsentAt(String memberId, String channel, String contactAt) {

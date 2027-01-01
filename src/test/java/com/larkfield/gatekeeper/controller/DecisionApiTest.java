@@ -235,4 +235,288 @@ class DecisionApiTest {
                 "no_opt_in");
         assertEquals(1, stored);
     }
+
+    @Test
+    void deniesSmsAfterOptOut() throws Exception {
+        // M01732 opted out of SMS at 2026-10-20T17:02:00Z; send_at is after that.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ000272",
+                                  "member_id": "M01732",
+                                  "source_system": "campaigns",
+                                  "channel": "sms",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-16T02:04:00Z",
+                                  "send_at": "2026-11-16T15:04:00Z",
+                                  "template_id": "program_news"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("opted_out"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ000272",
+                "DENY",
+                "opted_out");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void allowsSmsWithCurrentOptIn() throws Exception {
+        // M02999 opted in to SMS at enrollment and is still opted in at send_at.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ001341",
+                                  "member_id": "M02999",
+                                  "source_system": "transactional",
+                                  "channel": "sms",
+                                  "category": "transactional",
+                                  "requested_at": "2026-11-16T00:03:44Z",
+                                  "send_at": "2026-11-16T00:05:02Z",
+                                  "template_id": "kit_shipped"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ001341",
+                "ALLOW",
+                "allowed");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void deniesSmsWithoutCurrentOptIn() throws Exception {
+        // Replay data has no enrolled SMS send before opt-in, so this uses a sample member.
+        insertActiveMemberWithoutConsent("M90001");
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ90001",
+                                  "member_id": "M90001",
+                                  "source_system": "campaigns",
+                                  "channel": "sms",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-16T12:00:00Z",
+                                  "send_at": "2026-11-16T13:00:00Z",
+                                  "template_id": "program_news"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("no_opt_in"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ90001",
+                "DENY",
+                "no_opt_in");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void deniesPushWithoutCurrentOptIn() throws Exception {
+        // Replay data has no enrolled push send before opt-in, so this uses a sample member.
+        insertActiveMemberWithoutConsent("M90002");
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ90002",
+                                  "member_id": "M90002",
+                                  "source_system": "ai_assistant",
+                                  "channel": "push",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-16T12:00:00Z",
+                                  "send_at": "2026-11-16T13:00:00Z",
+                                  "template_id": "meal_log_nudge"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("no_opt_in"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ90002",
+                "DENY",
+                "no_opt_in");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void allowsEmailWithCurrentOptIn() throws Exception {
+        // M01611 opted in to email at enrollment and is still opted in at send_at.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ001364",
+                                  "member_id": "M01611",
+                                  "source_system": "transactional",
+                                  "channel": "email",
+                                  "category": "transactional",
+                                  "requested_at": "2026-11-16T00:06:57Z",
+                                  "send_at": "2026-11-16T00:07:02Z",
+                                  "template_id": "appointment_confirmed"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ001364",
+                "ALLOW",
+                "allowed");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void allowsPushWithCurrentOptIn() throws Exception {
+        // M01689 opted in to push at enrollment and is still opted in at send_at.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ000832",
+                                  "member_id": "M01689",
+                                  "source_system": "ai_assistant",
+                                  "channel": "push",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-16T00:07:18Z",
+                                  "send_at": "2026-11-16T00:09:18Z",
+                                  "template_id": "meal_log_nudge"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ000832",
+                "ALLOW",
+                "allowed");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void deniesPushAfterOptOut() throws Exception {
+        // M03001 opted out of push at 2026-11-06T23:46:00Z; send_at is after that.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ004889",
+                                  "member_id": "M03001",
+                                  "source_system": "ai_assistant",
+                                  "channel": "push",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-19T01:15:16Z",
+                                  "send_at": "2026-11-19T01:20:16Z",
+                                  "template_id": "check_in"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("opted_out"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ004889",
+                "DENY",
+                "opted_out");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void allowsCallWithoutOptOut() throws Exception {
+        // Call is allowed unless opted out; M03549 has no call consent events.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ001196",
+                                  "member_id": "M03549",
+                                  "source_system": "clinical_ops",
+                                  "channel": "call",
+                                  "category": "clinical",
+                                  "requested_at": "2026-11-16T00:51:54Z",
+                                  "send_at": "2026-11-16T01:12:54Z",
+                                  "template_id": "refill_due",
+                                  "override_requested_by": "dr.lindqvist"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("ALLOW"))
+                .andExpect(jsonPath("$.data.reason").value("allowed"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ001196",
+                "ALLOW",
+                "allowed");
+        assertEquals(1, stored);
+    }
+
+    @Test
+    void deniesCallAfterOptOut() throws Exception {
+        // M01233 opted out of call at 2026-11-03T16:58:00Z; send_at is after that.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ001166",
+                                  "member_id": "M01233",
+                                  "source_system": "coach",
+                                  "channel": "call",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-16T21:01:40Z",
+                                  "send_at": "2026-11-16T22:33:40Z",
+                                  "template_id": "coach_call"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("opted_out"));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ001166",
+                "DENY",
+                "opted_out");
+        assertEquals(1, stored);
+    }
+
+    // Sample member for consent gaps that the take-home replay never produces.
+    private void insertActiveMemberWithoutConsent(String memberId) {
+        jdbcTemplate.update(
+                """
+                insert into members (
+                    member_id, client_id, program, enrolled_at, status, status_changed_at, timezone, device_os
+                ) values (?, 'C01', 'WEIGHT', '2026-11-01T00:00:00Z', 'active', null, 'America/New_York', 'ios')
+                """,
+                memberId);
+    }
 }
