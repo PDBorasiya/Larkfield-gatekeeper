@@ -91,6 +91,22 @@ public class DecisionService {
         return recordDecision(request, request.getSendAt());
     }
 
+    // Preview the same policy as decide without writing a row or burning a cap.
+    public DecisionEntity check(DecisionEntity request) {
+        Optional<DecisionEntity> existing = decisionRepository.findById(request.getRequestId());
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        applyContactRules(request, request.getSendAt());
+        request.setDecidedAt(request.getSendAt());
+        return request;
+    }
+
+    // Lookup only; missing ids stay missing so MCP cannot invent a decision.
+    public Optional<DecisionEntity> findRecorded(String requestId) {
+        return decisionRepository.findById(requestId);
+    }
+
     private static boolean isDeferRetry(DecisionEntity stored, DecisionEntity request) {
         return DEFER.equals(stored.getOutcome())
                 && Instant.parse(request.getSendAt()).isAfter(Instant.parse(stored.getDecidedAt()));

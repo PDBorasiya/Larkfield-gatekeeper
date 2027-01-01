@@ -13,6 +13,16 @@ spring:
     open-in-view: false
   jackson:
     property-naming-strategy: SNAKE_CASE
+  ai:
+    mcp:
+      server:
+        name: larkfield-gatekeeper
+        version: 0.1.0
+        protocol: STATELESS
+        capabilities:
+          resource: false
+          prompt: false
+          completion: false
 
 gatekeeper:
   # Override with MEMBERS_CSV when the take-home data lives elsewhere.

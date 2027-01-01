@@ -22,9 +22,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 // MCP check tools: same policy as decide, read-only, and a recorded-decision lookup.
-@SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:sqlite:file:gatekeeper-mcp?mode=memory&cache=shared"
-})
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+                "spring.datasource.url=jdbc:sqlite:file:gatekeeper-mcp?mode=memory&cache=shared"
+        })
 @AutoConfigureMockMvc
 class McpApiTest {
 
