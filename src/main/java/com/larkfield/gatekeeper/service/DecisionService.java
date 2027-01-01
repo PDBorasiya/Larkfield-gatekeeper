@@ -83,12 +83,28 @@ public class DecisionService {
     public DecisionEntity decide(DecisionEntity request) {
         Optional<DecisionEntity> existing = decisionRepository.findById(request.getRequestId());
         if (existing.isPresent()) {
-            // Replay of the same request_id returns the stored decision.
-            return existing.get();
+            // Exact duplicates stay frozen; a later send_at retries a stored DEFER.
+            return isDeferRetry(existing.get(), request)
+                    ? retryDeferred(existing.get(), request.getSendAt())
+                    : existing.get();
         }
-        String contactAt = request.getSendAt();
+        return recordDecision(request, request.getSendAt());
+    }
+
+    private static boolean isDeferRetry(DecisionEntity stored, DecisionEntity request) {
+        return DEFER.equals(stored.getOutcome())
+                && Instant.parse(request.getSendAt()).isAfter(Instant.parse(stored.getDecidedAt()));
+    }
+
+    private DecisionEntity retryDeferred(DecisionEntity stored, String contactAt) {
+        stored.setSendAt(contactAt);
+        stored.setRetryAfter(null);
+        return recordDecision(stored, contactAt);
+    }
+
+    private DecisionEntity recordDecision(DecisionEntity request, String contactAt) {
         applyContactRules(request, contactAt);
-        // Contact time is the requested send_at; callers retry using retry_after.
+        // Contact time is the requested send_at or the retry time.
         request.setDecidedAt(contactAt);
         return decisionRepository.save(request);
     }
