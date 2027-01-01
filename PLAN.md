@@ -67,7 +67,7 @@ Other rejected options, same replay: deny-only caps allow 17,277; deferring both
 7. DEFER + jitter. 
 8. Marketing guarantee and AI expiry. 
 9. Live replay.
-10. MCP check tools, strictly read only capability, using Srping AI' MCP service to only a wrapper that just forwards check_outreach and get_decision to your Spring Boot HTTP endpoints. without writing to the decisions table or burning a member's rolling frequency cap.
+10. MCP check tools, strictly read only capability, using Srping AI' MCP service to only a wrapper that just forwards check_outreach and get_decision to Spring Boot HTTP endpoints. without writing to the decisions table or burning a member's rolling frequency cap.
 11. Ops API + UI, including AI/SMS volume and reasons.
 12. README and five-decision record.
 
