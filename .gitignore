@@ -1,0 +1,6 @@
+target/
+gatekeeper.db
+gatekeeper-test.db
+.idea/
+*.iml
+.DS_Store

@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: jdbc:sqlite:gatekeeper.db
+    driver-class-name: org.sqlite.JDBC
+  sql:
+    init:
+      mode: always
+  jpa:
+    defer-datasource-initialization: true
+    database-platform: org.hibernate.community.dialect.SQLiteDialect
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  jackson:
+    property-naming-strategy: SNAKE_CASE
