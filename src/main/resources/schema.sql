@@ -12,3 +12,14 @@ create table if not exists decisions (
     reason text not null,
     decided_at text not null
 );
+
+create table if not exists members (
+    member_id text primary key,
+    client_id text not null,
+    program text not null,
+    enrolled_at text not null,
+    status text not null,
+    status_changed_at text,
+    timezone text,
+    device_os text
+);

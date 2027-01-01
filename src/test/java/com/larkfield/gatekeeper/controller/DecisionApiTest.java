@@ -68,4 +68,36 @@ class DecisionApiTest {
                 .andExpect(jsonPath("$.error.code").value("invalid_request"))
                 .andExpect(jsonPath("$.error.message").value("Request body is missing or malformed"));
     }
+
+    @Test
+    void deniesTerminatedMemberAfterStatusChange() throws Exception {
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ003163",
+                                  "member_id": "M00062",
+                                  "source_system": "campaigns",
+                                  "channel": "email",
+                                  "category": "marketing",
+                                  "requested_at": "2026-11-18T02:08:00Z",
+                                  "send_at": "2026-11-18T13:01:00Z",
+                                  "template_id": "weekly_tips"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.request_id").value("REQ003163"))
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("terminated"))
+                .andExpect(jsonPath("$.error").value((Object) null));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ003163",
+                "DENY",
+                "terminated");
+        assertEquals(1, stored);
+    }
 }

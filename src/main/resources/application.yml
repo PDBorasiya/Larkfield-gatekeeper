@@ -13,3 +13,6 @@ spring:
     open-in-view: false
   jackson:
     property-naming-strategy: SNAKE_CASE
+
+gatekeeper:
+  members-csv: ${MEMBERS_CSV:/Users/pranavborasiya/Downloads/larkfield-platform-takehome/data/members.csv}
