@@ -1,9 +1,12 @@
 package com.larkfield.gatekeeper.service;
 
+import com.larkfield.gatekeeper.entity.ConsentEventEntity;
 import com.larkfield.gatekeeper.entity.DecisionEntity;
 import com.larkfield.gatekeeper.entity.MemberEntity;
+import com.larkfield.gatekeeper.repository.ConsentEventRepository;
 import com.larkfield.gatekeeper.repository.DecisionRepository;
 import com.larkfield.gatekeeper.repository.MemberRepository;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 // Decides ALLOW/DENY and records the outcome for every outreach request.
@@ -16,13 +19,20 @@ public class DecisionService {
     private static final String NOT_ENROLLED = "not_enrolled";
     private static final String TERMINATED = "terminated";
     private static final String DELETED = "deleted";
+    private static final String OPTED_OUT = "opted_out";
+    private static final String OPT_OUT_EVENT = "opt_out";
 
     private final DecisionRepository decisionRepository;
     private final MemberRepository memberRepository;
+    private final ConsentEventRepository consentEventRepository;
 
-    public DecisionService(DecisionRepository decisionRepository, MemberRepository memberRepository) {
+    public DecisionService(
+            DecisionRepository decisionRepository,
+            MemberRepository memberRepository,
+            ConsentEventRepository consentEventRepository) {
         this.decisionRepository = decisionRepository;
         this.memberRepository = memberRepository;
+        this.consentEventRepository = consentEventRepository;
     }
 
     public DecisionEntity decide(DecisionEntity request) {
@@ -34,6 +44,10 @@ public class DecisionService {
         } else if (member != null && isBlockedAt(member, contactAt)) {
             request.setOutcome(DENY);
             request.setReason(member.getStatus());
+        } else if (isOptedOutAt(request.getMemberId(), request.getChannel(), contactAt)) {
+            // Channel opt-out is never contacted on that channel.
+            request.setOutcome(DENY);
+            request.setReason(OPTED_OUT);
         } else {
             request.setOutcome(ALLOW);
             request.setReason(ALLOWED_REASON);
@@ -54,5 +68,13 @@ public class DecisionService {
 
     private static boolean isBlockedStatus(String status) {
         return TERMINATED.equals(status) || DELETED.equals(status);
+    }
+
+    // Consent is evaluated at send_at; a later opt-in does not rewrite an earlier send.
+    private boolean isOptedOutAt(String memberId, String channel, String contactAt) {
+        Optional<ConsentEventEntity> latest = consentEventRepository
+                .findFirstByMemberIdAndChannelAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
+                        memberId, channel, contactAt);
+        return latest.isPresent() && OPT_OUT_EVENT.equals(latest.get().getEvent());
     }
 }

@@ -17,3 +17,5 @@ spring:
 gatekeeper:
   # Override with MEMBERS_CSV when the take-home data lives elsewhere.
   members-csv: ${MEMBERS_CSV:/Users/pranavborasiya/Downloads/larkfield-platform-takehome/data/members.csv}
+  # Override with CONSENT_CSV when the take-home data lives elsewhere.
+  consent-csv: ${CONSENT_CSV:/Users/pranavborasiya/Downloads/larkfield-platform-takehome/data/consent_events.csv}

@@ -25,3 +25,13 @@ create table if not exists members (
     timezone text,
     device_os text
 );
+
+-- Consent history used for channel opt-out checks as of send_at.
+create table if not exists consent_events (
+    id integer primary key autoincrement,
+    member_id text not null,
+    channel text not null,
+    event text not null,
+    occurred_at text not null,
+    source text
+);
