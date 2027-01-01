@@ -202,4 +202,37 @@ class DecisionApiTest {
                 "opted_out");
         assertEquals(1, stored);
     }
+
+    @Test
+    void deniesEmailWithoutCurrentOptIn() throws Exception {
+        // M01580 email opt-in is 2026-11-17T22:09:25Z; send_at is 25s earlier.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ001893",
+                                  "member_id": "M01580",
+                                  "source_system": "campaigns",
+                                  "channel": "email",
+                                  "category": "marketing",
+                                  "requested_at": "2026-11-17T02:00:00Z",
+                                  "send_at": "2026-11-17T22:09:00Z",
+                                  "template_id": "weigh_in_reminder"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.request_id").value("REQ001893"))
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("no_opt_in"))
+                .andExpect(jsonPath("$.error").value((Object) null));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ001893",
+                "DENY",
+                "no_opt_in");
+        assertEquals(1, stored);
+    }
 }
