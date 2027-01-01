@@ -547,6 +547,39 @@ class DecisionApiTest {
         assertEquals(1, stored);
     }
 
+    @Test
+    void deniesEngagementSendDuringOpsPause() throws Exception {
+        // REQ006923 send_at is inside the 2026-11-21 engagement pause; other rules would ALLOW.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ006923",
+                                  "member_id": "M01445",
+                                  "source_system": "campaigns",
+                                  "channel": "email",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-21T02:12:00Z",
+                                  "send_at": "2026-11-21T15:55:00Z",
+                                  "template_id": "we_miss_you"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.request_id").value("REQ006923"))
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("paused"))
+                .andExpect(jsonPath("$.error").value((Object) null));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ006923",
+                "DENY",
+                "paused");
+        assertEquals(1, stored);
+    }
+
     // Sample member for consent gaps that the take-home replay never produces.
     private void insertActiveMemberWithoutConsent(String memberId) {
         jdbcTemplate.update(
