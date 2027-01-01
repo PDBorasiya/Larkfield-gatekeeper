@@ -10,6 +10,7 @@ This zip is meant to run as a packaged Spring Boot jar. You do not need Maven to
 - `README.md` — this file
 - `PLAN.md` — plan written before implementation
 - `DECISIONS.md` — five-decision record
+- `ai-session-logs/` — exported Cursor transcripts
 - the Larkfield take-home `data/` directory, or tell the reviewer where that data already lives
 
 Do not rely on a local `gatekeeper.db`. The app creates a fresh SQLite file on first start.
