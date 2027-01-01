@@ -1,5 +1,10 @@
 package com.larkfield.gatekeeper.exception;
 
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.INTERNAL_ERROR;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.INTERNAL_ERROR_MESSAGE;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.INVALID_REQUEST;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.INVALID_REQUEST_MESSAGE;
+
 import com.larkfield.gatekeeper.dto.ApiError;
 import com.larkfield.gatekeeper.dto.ApiResponse;
 import org.slf4j.Logger;
@@ -15,10 +20,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    private static final String INVALID_REQUEST = "invalid_request";
-    private static final String INVALID_REQUEST_MESSAGE = "Request body is missing or malformed";
-    private static final String INTERNAL_ERROR = "internal_error";
-    private static final String INTERNAL_ERROR_MESSAGE = "An unexpected error occurred";
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleUnreadableBody(HttpMessageNotReadableException exception) {

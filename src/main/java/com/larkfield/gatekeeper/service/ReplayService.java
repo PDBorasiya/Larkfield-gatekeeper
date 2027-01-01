@@ -1,5 +1,7 @@
 package com.larkfield.gatekeeper.service;
 
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.DEFER;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.larkfield.gatekeeper.dto.DecisionRequest;
 import com.larkfield.gatekeeper.entity.DecisionEntity;
@@ -18,8 +20,6 @@ import org.springframework.stereotype.Service;
 // Replays outreach_requests.jsonl in send_at order and retries stored DEFER rows.
 @Service
 public class ReplayService {
-
-    private static final String DEFER = "DEFER";
 
     private final DecisionService decisionService;
     private final DecisionMapper decisionMapper;

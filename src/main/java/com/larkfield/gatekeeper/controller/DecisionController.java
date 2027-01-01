@@ -1,5 +1,8 @@
 package com.larkfield.gatekeeper.controller;
 
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.NOT_FOUND;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.NOT_FOUND_MESSAGE;
+
 import com.larkfield.gatekeeper.dto.ApiError;
 import com.larkfield.gatekeeper.dto.ApiResponse;
 import com.larkfield.gatekeeper.dto.DecisionRequest;
@@ -60,7 +63,7 @@ public class DecisionController {
                     ApiResponse<DecisionResponse> missing = new ApiResponse<>(
                             false,
                             null,
-                            new ApiError("not_found", "No recorded decision for that request_id"));
+                            new ApiError(NOT_FOUND, NOT_FOUND_MESSAGE));
                     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(missing);
                 });
     }

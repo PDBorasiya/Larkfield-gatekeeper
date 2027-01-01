@@ -1,5 +1,42 @@
 package com.larkfield.gatekeeper.service;
 
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.AI_ASSISTANT;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.AI_DAILY_CAP;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.AI_WEEKLY_CAP;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.ALLOW;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.ALLOWED;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.CAMPAIGNS;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.CAMPAIGN_DAILY_CAP;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.CAMPAIGN_WEEKLY_CAP;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.CLINICAL;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.COACH;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.COACH_DAILY_CAP;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.COACH_WEEKLY_CAP;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.DAILY_CAP;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.DAILY_WINDOW;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.DEFER;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.DELETED;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.DENY;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.EMAIL;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.ENGAGEMENT;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.EXPIRED;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.GLP1;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.MARKETING;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.MARKETING_GUARANTEE;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.NOT_ENROLLED;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.NO_OPT_IN;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.OPTED_OUT;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.OPT_IN;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.OPT_OUT;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.PAUSE;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.PAUSED;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.PUSH;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.SMS;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.TERMINATED;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.TRANSACTIONAL;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.WEEKLY_CAP;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.WEEKLY_WINDOW;
+
 import com.larkfield.gatekeeper.entity.ConsentEventEntity;
 import com.larkfield.gatekeeper.entity.ControlEventEntity;
 import com.larkfield.gatekeeper.entity.DecisionEntity;
@@ -8,11 +45,10 @@ import com.larkfield.gatekeeper.repository.ConsentEventRepository;
 import com.larkfield.gatekeeper.repository.ControlEventRepository;
 import com.larkfield.gatekeeper.repository.DecisionRepository;
 import com.larkfield.gatekeeper.repository.MemberRepository;
+import com.larkfield.gatekeeper.util.PauseScope;
+import com.larkfield.gatekeeper.util.RetryWindow;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalTime;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -20,49 +56,6 @@ import org.springframework.stereotype.Service;
 // Decides ALLOW/DENY and records the outcome for every outreach request.
 @Service
 public class DecisionService {
-
-    private static final String ALLOW = "ALLOW";
-    private static final String DENY = "DENY";
-    private static final String ALLOWED_REASON = "allowed";
-    private static final String NOT_ENROLLED = "not_enrolled";
-    private static final String TERMINATED = "terminated";
-    private static final String DELETED = "deleted";
-    private static final String OPTED_OUT = "opted_out";
-    private static final String OPT_OUT_EVENT = "opt_out";
-    private static final String OPT_IN_EVENT = "opt_in";
-    private static final String NO_OPT_IN = "no_opt_in";
-    private static final String EMAIL = "email";
-    private static final String SMS = "sms";
-    private static final String PUSH = "push";
-    private static final String PAUSED = "paused";
-    private static final String PAUSE_ACTION = "pause";
-    private static final String ENGAGEMENT = "engagement";
-    private static final String AI_ASSISTANT = "ai_assistant";
-    private static final String GLP1 = "GLP1";
-    private static final String ENGAGEMENT_PAUSE_NOTE = "engagement";
-    private static final String AI_PAUSE_NOTE = "AI assistant";
-    private static final String GLP1_PAUSE_NOTE = "GLP-1";
-    private static final String DEFER = "DEFER";
-    private static final String DAILY_CAP = "daily_cap";
-    private static final String WEEKLY_CAP = "weekly_cap";
-    private static final String CAMPAIGNS = "campaigns";
-    private static final String COACH = "coach";
-    private static final String CLINICAL = "clinical";
-    private static final String TRANSACTIONAL = "transactional";
-    private static final String MARKETING = "marketing";
-    private static final String MARKETING_GUARANTEE = "marketing_guarantee";
-    private static final String EXPIRED = "expired";
-    private static final Duration DAILY_WINDOW = Duration.ofHours(24);
-    private static final Duration WEEKLY_WINDOW = Duration.ofDays(7);
-    private static final int CAMPAIGN_DAILY_CAP = 1;
-    private static final int CAMPAIGN_WEEKLY_CAP = 3;
-    private static final int AI_DAILY_CAP = 1;
-    private static final int AI_WEEKLY_CAP = 3;
-    private static final int COACH_DAILY_CAP = 2;
-    private static final int COACH_WEEKLY_CAP = 5;
-    private static final ZoneId DEFAULT_ZONE = ZoneId.of("America/New_York");
-    private static final LocalTime WINDOW_START = LocalTime.of(9, 0);
-    private static final LocalTime WINDOW_END = LocalTime.of(20, 0);
 
     private final DecisionRepository decisionRepository;
     private final MemberRepository memberRepository;
@@ -188,7 +181,7 @@ public class DecisionService {
     private void applyFrequencyCaps(DecisionEntity request, MemberEntity member, String contactAt) {
         if (!isCapped(request)) {
             request.setOutcome(ALLOW);
-            request.setReason(ALLOWED_REASON);
+            request.setReason(ALLOWED);
             return;
         }
         if (countAllows(request, contactAt, WEEKLY_WINDOW) >= weeklyCap(request.getSourceSystem())) {
@@ -200,7 +193,7 @@ public class DecisionService {
             request.setRetryAfter(retryAfter(request, member, contactAt));
         } else {
             request.setOutcome(ALLOW);
-            request.setReason(ALLOWED_REASON);
+            request.setReason(ALLOWED);
         }
     }
 
@@ -209,7 +202,7 @@ public class DecisionService {
         List<DecisionEntity> allows = dailyAllows(request, contactAt);
         int clearingIndex = allows.size() - dailyCap(request.getSourceSystem());
         Instant releaseAt = Instant.parse(allows.get(clearingIndex).getDecidedAt()).plus(DAILY_WINDOW);
-        return jitterIntoLocalWindow(releaseAt, zoneOf(member), request.getRequestId());
+        return RetryWindow.jitter(releaseAt, RetryWindow.zoneOf(member), request.getRequestId());
     }
 
     private List<DecisionEntity> dailyAllows(DecisionEntity request, String contactAt) {
@@ -217,25 +210,6 @@ public class DecisionService {
         return decisionRepository
                 .findByMemberIdAndSourceSystemAndOutcomeAndDecidedAtGreaterThanAndDecidedAtLessThanEqualOrderByDecidedAtAsc(
                         request.getMemberId(), request.getSourceSystem(), ALLOW, windowStart, contactAt);
-    }
-
-    private static ZoneId zoneOf(MemberEntity member) {
-        if (member == null || member.getTimezone() == null || member.getTimezone().isBlank()) {
-            return DEFAULT_ZONE;
-        }
-        return ZoneId.of(member.getTimezone());
-    }
-
-    private static String jitterIntoLocalWindow(Instant releaseAt, ZoneId zone, String requestId) {
-        ZonedDateTime local = releaseAt.atZone(zone);
-        if (local.toLocalTime().isBefore(WINDOW_START)) {
-            local = local.with(WINDOW_START);
-        } else if (!local.toLocalTime().isBefore(WINDOW_END)) {
-            local = local.plusDays(1).with(WINDOW_START);
-        }
-        long windowSeconds = Duration.between(local, local.with(WINDOW_END)).getSeconds();
-        long jitterSeconds = Math.floorMod(requestId.hashCode(), windowSeconds);
-        return local.plusSeconds(jitterSeconds).toInstant().toString();
     }
 
     private static boolean isCapped(DecisionEntity request) {
@@ -283,7 +257,7 @@ public class DecisionService {
     // Consent is evaluated at send_at; a later opt-in does not rewrite an earlier send.
     private boolean isOptedOutAt(String memberId, String channel, String contactAt) {
         Optional<ConsentEventEntity> latest = latestConsentAt(memberId, channel, contactAt);
-        return latest.isPresent() && OPT_OUT_EVENT.equals(latest.get().getEvent());
+        return latest.isPresent() && OPT_OUT.equals(latest.get().getEvent());
     }
 
     private boolean missingRequiredOptInAt(String memberId, String channel, String contactAt) {
@@ -291,7 +265,7 @@ public class DecisionService {
             return false;
         }
         Optional<ConsentEventEntity> latest = latestConsentAt(memberId, channel, contactAt);
-        return latest.isEmpty() || !OPT_IN_EVENT.equals(latest.get().getEvent());
+        return latest.isEmpty() || !OPT_IN.equals(latest.get().getEvent());
     }
 
     private static boolean requiresCurrentOptIn(String channel) {
@@ -308,14 +282,14 @@ public class DecisionService {
     private boolean isPausedAt(DecisionEntity request, MemberEntity member, String contactAt) {
         Optional<ControlEventEntity> latest = controlEventRepository
                 .findFirstByOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(contactAt);
-        if (latest.isEmpty() || !PAUSE_ACTION.equals(latest.get().getAction())) {
+        if (latest.isEmpty() || !PAUSE.equals(latest.get().getAction())) {
             return false;
         }
-        String note = latest.get().getNote() == null ? "" : latest.get().getNote();
-        if (note.contains(ENGAGEMENT_PAUSE_NOTE)) {
+        String note = latest.get().getNote();
+        if (PauseScope.isEngagementPause(note)) {
             return ENGAGEMENT.equals(request.getCategory());
         }
-        if (note.contains(AI_PAUSE_NOTE) && note.contains(GLP1_PAUSE_NOTE)) {
+        if (PauseScope.isAiGlp1Pause(note)) {
             return AI_ASSISTANT.equals(request.getSourceSystem())
                     && member != null
                     && GLP1.equals(member.getProgram());

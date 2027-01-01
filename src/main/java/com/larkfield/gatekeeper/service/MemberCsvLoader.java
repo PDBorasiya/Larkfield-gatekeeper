@@ -1,7 +1,10 @@
 package com.larkfield.gatekeeper.service;
 
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.MEMBER_CSV_COLUMNS;
+
 import com.larkfield.gatekeeper.entity.MemberEntity;
 import com.larkfield.gatekeeper.repository.MemberRepository;
+import com.larkfield.gatekeeper.util.CsvValues;
 import java.io.BufferedReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,8 +18,6 @@ import org.springframework.stereotype.Component;
 // Loads members.csv once so status checks can run against SQLite.
 @Component
 public class MemberCsvLoader implements ApplicationRunner {
-
-    private static final int EXPECTED_COLUMNS = 8;
 
     private final MemberRepository memberRepository;
     private final String membersCsvPath;
@@ -49,7 +50,7 @@ public class MemberCsvLoader implements ApplicationRunner {
 
     private static MemberEntity parse(String line) {
         String[] columns = line.split(",", -1);
-        if (columns.length != EXPECTED_COLUMNS) {
+        if (columns.length != MEMBER_CSV_COLUMNS) {
             throw new IllegalArgumentException("members.csv row has unexpected column count");
         }
         MemberEntity member = new MemberEntity();
@@ -58,14 +59,9 @@ public class MemberCsvLoader implements ApplicationRunner {
         member.setProgram(columns[2]);
         member.setEnrolledAt(columns[3]);
         member.setStatus(columns[4]);
-        member.setStatusChangedAt(blankToNull(columns[5]));
-        member.setTimezone(blankToNull(columns[6]));
-        member.setDeviceOs(blankToNull(columns[7]));
+        member.setStatusChangedAt(CsvValues.blankToNull(columns[5]));
+        member.setTimezone(CsvValues.blankToNull(columns[6]));
+        member.setDeviceOs(CsvValues.blankToNull(columns[7]));
         return member;
-    }
-
-    // members.csv leaves status_changed_at and timezone blank when unused.
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 }

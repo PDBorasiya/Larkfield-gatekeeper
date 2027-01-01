@@ -1,5 +1,7 @@
 package com.larkfield.gatekeeper.service;
 
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.CONSENT_CSV_COLUMNS;
+
 import com.larkfield.gatekeeper.entity.ConsentEventEntity;
 import com.larkfield.gatekeeper.repository.ConsentEventRepository;
 import java.io.BufferedReader;
@@ -15,8 +17,6 @@ import org.springframework.stereotype.Component;
 // Loads consent_events.csv once so opt-out checks can run against SQLite.
 @Component
 public class ConsentCsvLoader implements ApplicationRunner {
-
-    private static final int EXPECTED_COLUMNS = 5;
 
     private final ConsentEventRepository consentEventRepository;
     private final String consentCsvPath;
@@ -49,7 +49,7 @@ public class ConsentCsvLoader implements ApplicationRunner {
 
     private static ConsentEventEntity parse(String line) {
         String[] columns = line.split(",", -1);
-        if (columns.length != EXPECTED_COLUMNS) {
+        if (columns.length != CONSENT_CSV_COLUMNS) {
             throw new IllegalArgumentException("consent_events.csv row has unexpected column count");
         }
         ConsentEventEntity event = new ConsentEventEntity();

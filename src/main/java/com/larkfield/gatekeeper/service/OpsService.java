@@ -1,5 +1,14 @@
 package com.larkfield.gatekeeper.service;
 
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.AI_ASSISTANT;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.ALLOW;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.DEFAULT_ACTOR;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.DEFER;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.DENY;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.PAUSE;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.RECENT_PAGE_SIZE;
+import static com.larkfield.gatekeeper.constant.GatekeeperConstants.SMS;
+
 import com.larkfield.gatekeeper.dto.ControlRequest;
 import com.larkfield.gatekeeper.dto.OpsSummaryResponse;
 import com.larkfield.gatekeeper.dto.OpsSummaryResponse.ChannelBreakdown;
@@ -9,6 +18,7 @@ import com.larkfield.gatekeeper.entity.ControlEventEntity;
 import com.larkfield.gatekeeper.entity.DecisionEntity;
 import com.larkfield.gatekeeper.repository.ControlEventRepository;
 import com.larkfield.gatekeeper.repository.DecisionRepository;
+import com.larkfield.gatekeeper.util.PauseScope;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,18 +29,6 @@ import org.springframework.stereotype.Service;
 // Ops summary plus live pause/resume appended to the same control-event log.
 @Service
 public class OpsService {
-
-    private static final String ALLOW = "ALLOW";
-    private static final String DENY = "DENY";
-    private static final String DEFER = "DEFER";
-    private static final String PAUSE = "pause";
-    private static final String AI_ASSISTANT = "ai_assistant";
-    private static final String SMS = "sms";
-    private static final String DEFAULT_ACTOR = "ops";
-    private static final String ENGAGEMENT_PAUSE_NOTE = "engagement";
-    private static final String AI_PAUSE_NOTE = "AI assistant";
-    private static final String GLP1_PAUSE_NOTE = "GLP-1";
-    private static final int RECENT_PAGE_SIZE = 20;
 
     private final DecisionRepository decisionRepository;
     private final ControlEventRepository controlEventRepository;
@@ -106,15 +104,8 @@ public class OpsService {
     private boolean isGloballyPaused() {
         return controlEventRepository.findFirstByOrderByOccurredAtDescIdDesc()
                 .filter(event -> PAUSE.equals(event.getAction()))
-                .filter(event -> isUnscoped(event.getNote()))
+                .filter(event -> PauseScope.isUnscoped(event.getNote()))
                 .isPresent();
-    }
-
-    private static boolean isUnscoped(String note) {
-        String text = note == null ? "" : note;
-        boolean engagement = text.contains(ENGAGEMENT_PAUSE_NOTE);
-        boolean aiGlp1 = text.contains(AI_PAUSE_NOTE) && text.contains(GLP1_PAUSE_NOTE);
-        return !engagement && !aiGlp1;
     }
 
     private static String occurredAt(ControlRequest request) {
