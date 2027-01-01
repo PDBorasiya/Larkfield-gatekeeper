@@ -1,9 +1,11 @@
 package com.larkfield.gatekeeper.service;
 
 import com.larkfield.gatekeeper.entity.ConsentEventEntity;
+import com.larkfield.gatekeeper.entity.ControlEventEntity;
 import com.larkfield.gatekeeper.entity.DecisionEntity;
 import com.larkfield.gatekeeper.entity.MemberEntity;
 import com.larkfield.gatekeeper.repository.ConsentEventRepository;
+import com.larkfield.gatekeeper.repository.ControlEventRepository;
 import com.larkfield.gatekeeper.repository.DecisionRepository;
 import com.larkfield.gatekeeper.repository.MemberRepository;
 import java.util.Optional;
@@ -26,18 +28,24 @@ public class DecisionService {
     private static final String EMAIL = "email";
     private static final String SMS = "sms";
     private static final String PUSH = "push";
+    private static final String PAUSED = "paused";
+    private static final String PAUSE_ACTION = "pause";
+    private static final String ENGAGEMENT = "engagement";
 
     private final DecisionRepository decisionRepository;
     private final MemberRepository memberRepository;
     private final ConsentEventRepository consentEventRepository;
+    private final ControlEventRepository controlEventRepository;
 
     public DecisionService(
             DecisionRepository decisionRepository,
             MemberRepository memberRepository,
-            ConsentEventRepository consentEventRepository) {
+            ConsentEventRepository consentEventRepository,
+            ControlEventRepository controlEventRepository) {
         this.decisionRepository = decisionRepository;
         this.memberRepository = memberRepository;
         this.consentEventRepository = consentEventRepository;
+        this.controlEventRepository = controlEventRepository;
     }
 
     public DecisionEntity decide(DecisionEntity request) {
@@ -46,8 +54,16 @@ public class DecisionService {
             // Replay of the same request_id returns the stored decision.
             return existing.get();
         }
-        MemberEntity member = memberRepository.findById(request.getMemberId()).orElse(null);
         String contactAt = request.getSendAt();
+        applyContactRules(request, contactAt);
+        // Contact time is send_at until retries exist.
+        request.setDecidedAt(contactAt);
+        return decisionRepository.save(request);
+    }
+
+    // Policy order: enrollment/status, consent, then kill switch.
+    private void applyContactRules(DecisionEntity request, String contactAt) {
+        MemberEntity member = memberRepository.findById(request.getMemberId()).orElse(null);
         if (member != null && contactAt.compareTo(member.getEnrolledAt()) < 0) {
             request.setOutcome(DENY);
             request.setReason(NOT_ENROLLED);
@@ -62,13 +78,14 @@ public class DecisionService {
             // Email, SMS, and push need a current opt-in as of send_at.
             request.setOutcome(DENY);
             request.setReason(NO_OPT_IN);
+        } else if (isEngagementPausedAt(request.getCategory(), contactAt)) {
+            // The 2026-11-21 pause covers engagement sends.
+            request.setOutcome(DENY);
+            request.setReason(PAUSED);
         } else {
             request.setOutcome(ALLOW);
             request.setReason(ALLOWED_REASON);
         }
-        // Contact time is send_at until retries exist.
-        request.setDecidedAt(contactAt);
-        return decisionRepository.save(request);
     }
 
     // members.csv is an end snapshot; a later termination/deletion does not block earlier sends.
@@ -106,5 +123,15 @@ public class DecisionService {
         return consentEventRepository
                 .findFirstByMemberIdAndChannelAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
                         memberId, channel, contactAt);
+    }
+
+    // Pause is evaluated at send_at; a later resume does not rewrite an earlier send.
+    private boolean isEngagementPausedAt(String category, String contactAt) {
+        if (!ENGAGEMENT.equals(category)) {
+            return false;
+        }
+        Optional<ControlEventEntity> latest = controlEventRepository
+                .findFirstByOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(contactAt);
+        return latest.isPresent() && PAUSE_ACTION.equals(latest.get().getAction());
     }
 }

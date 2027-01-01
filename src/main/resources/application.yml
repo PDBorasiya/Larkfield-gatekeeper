@@ -19,3 +19,5 @@ gatekeeper:
   members-csv: ${MEMBERS_CSV:/Users/pranavborasiya/Downloads/larkfield-platform-takehome/data/members.csv}
   # Override with CONSENT_CSV when the take-home data lives elsewhere.
   consent-csv: ${CONSENT_CSV:/Users/pranavborasiya/Downloads/larkfield-platform-takehome/data/consent_events.csv}
+  # Override with CONTROL_EVENTS when the take-home data lives elsewhere.
+  control-events: ${CONTROL_EVENTS:/Users/pranavborasiya/Downloads/larkfield-platform-takehome/data/control_events.jsonl}

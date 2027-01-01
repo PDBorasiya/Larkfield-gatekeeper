@@ -35,3 +35,12 @@ create table if not exists consent_events (
     occurred_at text not null,
     source text
 );
+
+-- Ops pause/resume history used for kill-switch checks as of send_at.
+create table if not exists control_events (
+    id integer primary key autoincrement,
+    occurred_at text not null,
+    actor text not null,
+    action text not null,
+    note text
+);
