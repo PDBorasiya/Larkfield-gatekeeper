@@ -41,6 +41,11 @@ public class DecisionService {
     }
 
     public DecisionEntity decide(DecisionEntity request) {
+        Optional<DecisionEntity> existing = decisionRepository.findById(request.getRequestId());
+        if (existing.isPresent()) {
+            // Replay of the same request_id returns the stored decision.
+            return existing.get();
+        }
         MemberEntity member = memberRepository.findById(request.getMemberId()).orElse(null);
         String contactAt = request.getSendAt();
         if (member != null && contactAt.compareTo(member.getEnrolledAt()) < 0) {
