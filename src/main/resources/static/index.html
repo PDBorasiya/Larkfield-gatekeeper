@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Gatekeeper Ops</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --card: #fff;
+      --ink: #1d2433;
+      --muted: #5d6778;
+      --line: #e4ddd0;
+      --allow: #1f7a4d;
+      --deny: #b42318;
+      --defer: #b54708;
+      --pause: #9b1c1c;
+      --go: #0f6b4c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 48px; }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    .lede { margin: 0 0 24px; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+    section, .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 8px 24px rgba(29, 36, 51, 0.04);
+    }
+    h2 { margin: 0 0 12px; font-size: 16px; letter-spacing: 0.02em; }
+    .metric { font-size: 28px; font-weight: 700; }
+    .status { display: inline-block; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+    .status.sending { background: #e5f6ee; color: var(--go); }
+    .status.paused { background: #fde8e8; color: var(--pause); }
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin: 8px 8px 0 0;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .pause { background: #9b1c1c; color: #fff; }
+    .resume { background: #0f6b4c; color: #fff; }
+    .pager button { background: #1d2433; color: #fff; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); font-size: 14px; }
+    th { color: var(--muted); font-weight: 600; }
+    .pill { font-weight: 700; }
+    .ALLOW { color: var(--allow); }
+    .DENY { color: var(--deny); }
+    .DEFER { color: var(--defer); }
+    ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }
+    .error { color: var(--deny); }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <h1>Gatekeeper Ops</h1>
+    <p>kill switch</p>
+    <p>recent decisions</p>
+    <p>Previous Next</p>
+  </div>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script>
+    const e = React.createElement;
+
+    function ReasonList(props) {
+      const reasons = props.reasons || {};
+      return e("ul", null, Object.keys(reasons).map((reason) =>
+        e("li", { key: reason }, reason + ": " + reasons[reason])
+      ));
+    }
+
+    function OpsPage() {
+      const [summary, setSummary] = React.useState(null);
+      const [page, setPage] = React.useState(1);
+      const [error, setError] = React.useState("");
+      const [busy, setBusy] = React.useState(false);
+
+      const load = React.useCallback((nextPage) => {
+        fetch("/v1/ops?page=" + nextPage)
+          .then((response) => response.json())
+          .then((body) => {
+            if (!body.success) {
+              throw new Error(body.error && body.error.message ? body.error.message : "Ops summary failed");
+            }
+            setSummary(body.data);
+            setPage(nextPage);
+            setError("");
+          })
+          .catch((cause) => setError(cause.message));
+      }, []);
+
+      React.useEffect(() => { load(1); }, [load]);
+
+      function sendControl(action) {
+        setBusy(true);
+        fetch("/v1/ops/control", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: action,
+            actor: "ops",
+            note: action === "pause" ? "Stop all sending" : "Resume sending",
+            occurred_at: new Date().toISOString()
+          })
+        })
+          .then((response) => response.json())
+          .then((body) => {
+            if (!body.success) {
+              throw new Error(body.error && body.error.message ? body.error.message : "Kill switch update failed");
+            }
+            load(page);
+          })
+          .catch((cause) => setError(cause.message))
+          .finally(() => setBusy(false));
+      }
+
+      if (error) {
+        return e("main", null, e("h1", null, "Gatekeeper Ops"), e("p", { className: "error" }, error));
+      }
+      if (!summary) {
+        return e("main", null, e("h1", null, "Gatekeeper Ops"), e("p", { className: "lede" }, "Loading…"));
+      }
+
+      const paused = summary.kill_switch && summary.kill_switch.paused;
+      const recentPage = summary.recent_page || { page: 1, page_size: 20, total: 0 };
+      const lastPage = Math.max(1, Math.ceil(recentPage.total / recentPage.page_size));
+
+      return e("main", null,
+        e("h1", null, "Gatekeeper Ops"),
+        e("p", { className: "lede" }, "Outcome counts, kill switch, Finance volume, and recent decisions."),
+        e("div", { className: "grid" },
+          e("section", null,
+            e("h2", null, "kill switch"),
+            e("p", null, e("span", { className: "status " + (paused ? "paused" : "sending") }, paused ? "Paused" : "Sending")),
+            e("button", { className: "pause", disabled: busy, onClick: () => sendControl("pause") }, "Pause all sending"),
+            e("button", { className: "resume", disabled: busy, onClick: () => sendControl("resume") }, "Resume sending")
+          ),
+          e("section", null,
+            e("h2", null, "Outcomes"),
+            e("p", { className: "metric" }, "ALLOW " + summary.outcomes.ALLOW),
+            e("p", null, "DENY " + summary.outcomes.DENY + " · DEFER " + summary.outcomes.DEFER)
+          ),
+          e("section", null,
+            e("h2", null, "AI volume"),
+            e("p", { className: "metric" }, String(summary.ai.volume)),
+            e(ReasonList, { reasons: summary.ai.reasons })
+          ),
+          e("section", null,
+            e("h2", null, "SMS volume"),
+            e("p", { className: "metric" }, String(summary.sms.volume)),
+            e(ReasonList, { reasons: summary.sms.reasons })
+          )
+        ),
+        e("section", { style: { marginTop: "16px" } },
+          e("div", { className: "row" },
+            e("h2", null, "recent decisions"),
+            e("div", { className: "pager" },
+              e("button", { disabled: page <= 1, onClick: () => load(page - 1) }, "Previous"),
+              e("span", null, " Page " + recentPage.page + " of " + lastPage + " "),
+              e("button", { disabled: page >= lastPage, onClick: () => load(page + 1) }, "Next")
+            )
+          ),
+          e("table", null,
+            e("thead", null, e("tr", null,
+              e("th", null, "request"), e("th", null, "member"), e("th", null, "source"),
+              e("th", null, "channel"), e("th", null, "outcome"), e("th", null, "reason")
+            )),
+            e("tbody", null, (summary.recent_decisions || []).map((row) =>
+              e("tr", { key: row.request_id },
+                e("td", null, row.request_id),
+                e("td", null, row.member_id),
+                e("td", null, row.source_system),
+                e("td", null, row.channel),
+                e("td", { className: "pill " + row.outcome }, row.outcome),
+                e("td", null, row.reason)
+              )
+            ))
+          )
+        )
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(e(OpsPage));
+  </script>
+</body>
+</html>

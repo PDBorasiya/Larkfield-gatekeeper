@@ -8,4 +8,7 @@ public interface ControlEventRepository extends JpaRepository<ControlEventEntity
 
     // Last pause or resume at or before contact time.
     Optional<ControlEventEntity> findFirstByOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(String occurredAt);
+
+    // Current Ops kill-switch state is the latest stored control event.
+    Optional<ControlEventEntity> findFirstByOrderByOccurredAtDescIdDesc();
 }

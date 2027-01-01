@@ -57,12 +57,44 @@ class OpsApiTest {
     @Test
     void opsSummaryListsRecentDecisionsNewestFirst() throws Exception {
         insertActiveMember("M96002");
-        decide("REQ96002A", "M96002", "transactional", "in_app", "transactional", "2026-11-16T12:00:00Z")
+        decide("REQ96002A", "M96002", "transactional", "in_app", "transactional", "2026-12-02T12:00:00Z")
                 .andExpect(jsonPath("$.data.outcome").value("ALLOW"));
-        decide("REQ96002B", "M96002", "transactional", "in_app", "transactional", "2026-11-16T13:00:00Z")
+        decide("REQ96002B", "M96002", "transactional", "in_app", "transactional", "2026-12-02T13:00:00Z")
                 .andExpect(jsonPath("$.data.outcome").value("ALLOW"));
         JsonNode recent = opsSummary().path("recent_decisions");
         assertTrue(indexOf(recent, "REQ96002B") < indexOf(recent, "REQ96002A"));
+    }
+
+    @Test
+    void opsRecentDecisionsDefaultToTwentyPerPage() throws Exception {
+        insertActiveMember("M96009");
+        insertRecentDecisions("M96009", 21, "2026-12-03");
+        JsonNode data = opsSummary();
+        assertEquals(20, data.path("recent_decisions").size());
+        assertEquals(1, data.path("recent_page").path("page").asInt());
+        assertEquals(20, data.path("recent_page").path("page_size").asInt());
+        assertTrue(data.path("recent_page").path("total").asInt() >= 21);
+    }
+
+    @Test
+    void opsRecentDecisionsSecondPageReturnsNextBatch() throws Exception {
+        insertActiveMember("M96010");
+        insertRecentDecisions("M96010", 21, "2026-12-04");
+        JsonNode first = opsSummary(1).path("recent_decisions");
+        JsonNode second = opsSummary(2).path("recent_decisions");
+        assertEquals(20, first.size());
+        assertTrue(second.size() >= 1);
+        assertTrue(second.size() <= 20);
+        assertEquals(Integer.MAX_VALUE, indexOf(second, first.get(0).path("request_id").asText()));
+        assertEquals("REQ96010-21", first.get(0).path("request_id").asText());
+    }
+
+    @Test
+    void opsPageOffersRecentDecisionPaging() throws Exception {
+        mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Previous")))
+                .andExpect(content().string(containsString("Next")));
     }
 
     @Test
@@ -160,11 +192,23 @@ class OpsApiTest {
     }
 
     private JsonNode opsSummary() throws Exception {
-        MvcResult result = mockMvc.perform(get("/v1/ops"))
+        return opsSummary(1);
+    }
+
+    private JsonNode opsSummary(int page) throws Exception {
+        MvcResult result = mockMvc.perform(get("/v1/ops").param("page", String.valueOf(page)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("data");
+    }
+
+    private void insertRecentDecisions(String memberId, int count, String day) throws Exception {
+        for (int i = 1; i <= count; i++) {
+            String sendAt = "%sT%02d:00:00Z".formatted(day, i);
+            decide("REQ%s-%02d".formatted(memberId.substring(1), i), memberId, "transactional", "in_app", "transactional", sendAt)
+                    .andExpect(jsonPath("$.data.outcome").value("ALLOW"));
+        }
     }
 
     private static int indexOf(JsonNode recent, String requestId) {
