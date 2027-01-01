@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+// Stored decision plus the request snapshot used to explain it later.
 @Entity
 @Table(name = "decisions")
 @Getter

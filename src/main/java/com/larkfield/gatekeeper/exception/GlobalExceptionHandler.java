@@ -10,6 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+// Returns the same { success, data, error } envelope for every failure.
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 

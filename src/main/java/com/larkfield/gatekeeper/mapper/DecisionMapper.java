@@ -5,6 +5,7 @@ import com.larkfield.gatekeeper.dto.DecisionResponse;
 import com.larkfield.gatekeeper.entity.DecisionEntity;
 import org.springframework.stereotype.Component;
 
+// Keeps API DTOs separate from the persisted decision row.
 @Component
 public class DecisionMapper {
 

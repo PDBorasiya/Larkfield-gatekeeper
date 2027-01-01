@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+// End-of-window member snapshot loaded from members.csv.
 @Entity
 @Table(name = "members")
 @Getter

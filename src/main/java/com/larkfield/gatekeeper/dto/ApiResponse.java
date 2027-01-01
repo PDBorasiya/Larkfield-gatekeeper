@@ -1,5 +1,6 @@
 package com.larkfield.gatekeeper.dto;
 
+// Shared success and error shape for every HTTP response.
 public record ApiResponse<T>(boolean success, T data, ApiError error) {
 
     public static <T> ApiResponse<T> ok(T data) {

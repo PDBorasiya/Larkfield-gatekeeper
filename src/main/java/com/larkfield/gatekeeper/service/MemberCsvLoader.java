@@ -12,6 +12,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
+// Loads members.csv once so status checks can run against SQLite.
 @Component
 public class MemberCsvLoader implements ApplicationRunner {
 
@@ -29,12 +30,13 @@ public class MemberCsvLoader implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) throws Exception {
+        // Keep startup idempotent if members were already loaded.
         if (memberRepository.count() > 0) {
             return;
         }
         List<MemberEntity> members = new ArrayList<>();
         try (BufferedReader reader = Files.newBufferedReader(Path.of(membersCsvPath))) {
-            reader.readLine();
+            reader.readLine(); // Skip the CSV header.
             String line;
             while ((line = reader.readLine()) != null) {
                 if (!line.isBlank()) {
@@ -62,6 +64,7 @@ public class MemberCsvLoader implements ApplicationRunner {
         return member;
     }
 
+    // members.csv leaves status_changed_at and timezone blank when unused.
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
     }

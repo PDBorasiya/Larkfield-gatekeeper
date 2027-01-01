@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
+// HTTP contract tests: callers send JSON, not Java entities.
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:sqlite:file:gatekeeper-slice1?mode=memory&cache=shared"
 })
@@ -27,6 +28,7 @@ class DecisionApiTest {
 
     @Test
     void recordsAllowForValidOutreachRequest() throws Exception {
+        // M01661 is active and already enrolled at send_at.
         mockMvc.perform(post("/v1/decisions")
                         .contentType(APPLICATION_JSON)
                         .content("""
@@ -71,6 +73,7 @@ class DecisionApiTest {
 
     @Test
     void deniesTerminatedMemberAfterStatusChange() throws Exception {
+        // M00062 terminated at 2026-11-16T14:00:00Z; send_at is after that.
         mockMvc.perform(post("/v1/decisions")
                         .contentType(APPLICATION_JSON)
                         .content("""
@@ -103,6 +106,7 @@ class DecisionApiTest {
 
     @Test
     void deniesDeletedMemberAfterStatusChange() throws Exception {
+        // M00758 deleted at 2026-10-18T22:00:00Z; send_at is after that.
         mockMvc.perform(post("/v1/decisions")
                         .contentType(APPLICATION_JSON)
                         .content("""

@@ -1,3 +1,4 @@
+-- Decision log: request snapshot plus outcome and reason.
 create table if not exists decisions (
     request_id text primary key,
     member_id text not null,
@@ -13,6 +14,7 @@ create table if not exists decisions (
     decided_at text not null
 );
 
+-- Member snapshot used for status and enrollment checks.
 create table if not exists members (
     member_id text primary key,
     client_id text not null,

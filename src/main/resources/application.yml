@@ -15,4 +15,5 @@ spring:
     property-naming-strategy: SNAKE_CASE
 
 gatekeeper:
+  # Override with MEMBERS_CSV when the take-home data lives elsewhere.
   members-csv: ${MEMBERS_CSV:/Users/pranavborasiya/Downloads/larkfield-platform-takehome/data/members.csv}
