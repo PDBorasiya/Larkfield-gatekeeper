@@ -13,6 +13,7 @@ public class DecisionService {
     private static final String ALLOW = "ALLOW";
     private static final String DENY = "DENY";
     private static final String ALLOWED_REASON = "allowed";
+    private static final String NOT_ENROLLED = "not_enrolled";
     private static final String TERMINATED = "terminated";
     private static final String DELETED = "deleted";
 
@@ -26,8 +27,11 @@ public class DecisionService {
 
     public DecisionEntity decide(DecisionEntity request) {
         MemberEntity member = memberRepository.findById(request.getMemberId()).orElse(null);
-        // Snapshot status for now; as-of send_at comes in the enrollment/status step.
-        if (member != null && isBlockedStatus(member.getStatus())) {
+        String contactAt = request.getSendAt();
+        if (member != null && contactAt.compareTo(member.getEnrolledAt()) < 0) {
+            request.setOutcome(DENY);
+            request.setReason(NOT_ENROLLED);
+        } else if (member != null && isBlockedAt(member, contactAt)) {
             request.setOutcome(DENY);
             request.setReason(member.getStatus());
         } else {
@@ -35,8 +39,17 @@ public class DecisionService {
             request.setReason(ALLOWED_REASON);
         }
         // Contact time is send_at until retries exist.
-        request.setDecidedAt(request.getSendAt());
+        request.setDecidedAt(contactAt);
         return decisionRepository.save(request);
+    }
+
+    // members.csv is an end snapshot; a later termination/deletion does not block earlier sends.
+    private static boolean isBlockedAt(MemberEntity member, String contactAt) {
+        if (!isBlockedStatus(member.getStatus())) {
+            return false;
+        }
+        String changedAt = member.getStatusChangedAt();
+        return changedAt == null || contactAt.compareTo(changedAt) >= 0;
     }
 
     private static boolean isBlockedStatus(String status) {
