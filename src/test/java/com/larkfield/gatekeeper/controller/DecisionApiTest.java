@@ -100,4 +100,36 @@ class DecisionApiTest {
                 "terminated");
         assertEquals(1, stored);
     }
+
+    @Test
+    void deniesDeletedMemberAfterStatusChange() throws Exception {
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ007177",
+                                  "member_id": "M00758",
+                                  "source_system": "campaigns",
+                                  "channel": "email",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-21T02:12:00Z",
+                                  "send_at": "2026-11-21T22:24:00Z",
+                                  "template_id": "weekly_tips"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.request_id").value("REQ007177"))
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("deleted"))
+                .andExpect(jsonPath("$.error").value((Object) null));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ007177",
+                "DENY",
+                "deleted");
+        assertEquals(1, stored);
+    }
 }
