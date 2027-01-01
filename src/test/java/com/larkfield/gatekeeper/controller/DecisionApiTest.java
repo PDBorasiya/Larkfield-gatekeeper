@@ -169,4 +169,37 @@ class DecisionApiTest {
                 "not_enrolled");
         assertEquals(1, stored);
     }
+
+    @Test
+    void deniesEmailAfterOptOut() throws Exception {
+        // M02596 opted out of email at 2026-10-21T22:54:00Z; send_at is after that.
+        mockMvc.perform(post("/v1/decisions")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "request_id": "REQ000202",
+                                  "member_id": "M02596",
+                                  "source_system": "campaigns",
+                                  "channel": "email",
+                                  "category": "engagement",
+                                  "requested_at": "2026-11-16T02:04:00Z",
+                                  "send_at": "2026-11-16T13:10:00Z",
+                                  "template_id": "weekly_tips"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.request_id").value("REQ000202"))
+                .andExpect(jsonPath("$.data.outcome").value("DENY"))
+                .andExpect(jsonPath("$.data.reason").value("opted_out"))
+                .andExpect(jsonPath("$.error").value((Object) null));
+
+        Integer stored = jdbcTemplate.queryForObject(
+                "select count(*) from decisions where request_id = ? and outcome = ? and reason = ?",
+                Integer.class,
+                "REQ000202",
+                "DENY",
+                "opted_out");
+        assertEquals(1, stored);
+    }
 }
